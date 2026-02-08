@@ -1,0 +1,9 @@
+{
+  "name": "reflect",
+  "version": "2.0.0",
+  "description": "Deep AI-powered code analysis plugin for Claude Code. Auto-detects language, framework, and project type. Generates questions (sonnet), screens them, then deep-analyzes each with fresh context (opus).",
+  "author": { "name": "Daniil Kuznetsov" },
+  "repository": "https://github.com/aiclaudelib/reflect-plugin",
+  "license": "MIT",
+  "keywords": ["analysis", "code-review", "deep-analysis", "multi-model", "screening", "opus", "sonnet"]
+}
