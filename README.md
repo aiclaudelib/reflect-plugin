@@ -1,6 +1,20 @@
 # reflect
 
-Deep AI-powered code analysis plugin for [Claude Code](https://docs.anthropic.com/en/docs/claude-code). Auto-detects language, framework, and project type. Generates targeted questions, screens them with Sonnet, then deep-analyzes each finding with Opus in isolated context.
+Autonomous code self-improvement system for [Claude Code](https://docs.anthropic.com/en/docs/claude-code).
+
+Reflect lets AI review its own work. It examines code, asks itself hard questions about what could be wrong, investigates the answers, and fixes what it finds — without human intervention. The name comes from the core mechanism: the system *reflects* on code by generating questions, then reasoning through each one in isolated context.
+
+## How It Works
+
+Reflect operates as a closed loop: **question -> investigate -> fix**.
+
+1. AI reads a file and generates dozens of targeted questions ("Is this race-condition-safe?", "Does this handle the null case?", "Is the touch target accessible?")
+2. A fast model (Sonnet) screens questions — discarding obvious ones, keeping those worth investigating
+3. A powerful model (Opus) investigates each surviving question in fresh, isolated context — reading related files, tracing dependencies, reasoning deeply
+4. Findings are ranked by severity and written to structured reports
+5. The fix pipeline reads findings and applies code changes autonomously
+
+No config files to write. No rules to define. The system figures out what to ask by reading the code.
 
 ## Installation
 
@@ -19,32 +33,61 @@ claude --plugin-dir /path/to/reflect
 
 | Command | Description |
 |---------|-------------|
-| `/reflect` | Run deep code analysis on files, directories, or entire projects |
-| `/reflect-fix` | Fix findings from a completed analysis session |
+| `/reflect` | Examine code, generate questions, investigate, report findings |
+| `/reflect-fix` | Autonomously fix findings from a completed session |
 | `/reflect-status` | List sessions, show progress, clean old sessions |
 
-## How It Works
+## Usage
 
-The analysis runs in 8 steps:
+```
+/reflect --file src/components/UserForm.tsx
+/reflect --glob "src/services/**/*.ts"
+/reflect --all
+```
 
-1. **Discovery** - Detects language, framework, project type, aliases, and external dependencies from config files (`package.json`, `composer.json`, `go.mod`, `Cargo.toml`, etc.)
-2. **Arguments** - Parses target files/globs and options
-3. **File Discovery** - Collects files to analyze
-4. **Session** - Creates a session directory with manifest and project profile
-5. **Screening** - Dispatches Sonnet agents (10 parallel) to generate and screen questions per file
-6. **Collection** - Gathers screening results, selects questions worth investigating
-7. **Analysis** - Dispatches Opus agents (5 parallel) with fresh context per question for deep analysis
-8. **Reports** - Generates per-file and summary reports with severity-ranked findings
+Fix everything it found:
 
-### Multi-Model Architecture
+```
+/reflect-fix --session <id> --auto
+```
 
-- **Sonnet** screens files and generates questions (fast, cost-effective)
-- **Opus** performs deep analysis on each selected question (thorough, high quality)
-- Each analysis runs in isolated context to avoid cross-contamination
+Or review interactively:
 
-### Supported Ecosystems
+```
+/reflect-fix --session <id>
+```
 
-Auto-detected from project config files:
+## The Pipeline
+
+```
+  Read code
+    |
+  Generate questions per file (Sonnet, 10 parallel)
+    |
+  Screen: keep only questions worth investigating
+    |
+  Deep investigation per question (Opus, 5 parallel, isolated context)
+    |
+  Rank findings by severity
+    |
+  Generate reports
+    |
+  Fix autonomously (/reflect-fix --auto)
+```
+
+Each investigation runs in its own fresh context — no cross-contamination between questions. This is what makes findings precise: Opus sees only the relevant code and the single question it needs to answer.
+
+## Multi-Model Architecture
+
+| Role | Model | Why |
+|------|-------|-----|
+| Screening & question generation | Sonnet | Fast, cost-effective — good at reading code and asking questions |
+| Deep investigation | Opus | Thorough, high quality — good at reasoning through complex issues |
+| Orchestration | Main session | Coordinates agents, tracks progress, manages state |
+
+## Ecosystem Support
+
+Reflect auto-detects the project from config files — no setup needed:
 
 | Language | Frameworks | Config Files |
 |----------|-----------|-------------|
@@ -59,100 +102,24 @@ Auto-detected from project config files:
 | Elixir | Phoenix | `mix.exs` |
 | Dart | Flutter | `pubspec.yaml` |
 
-### Analysis Dimensions
-
-Dimensions adapt based on project type:
-
-| Dimension | Frontend | Backend | Fullstack |
-|-----------|----------|---------|-----------|
-| Logic & Correctness | Y | Y | Y |
-| Error Handling | Y | Y | Y |
-| Performance | Y | Y | Y |
-| Security | - | Y | Y |
-| Data Integrity | - | Y | Y |
-| UX & Usability | Y | - | Y |
-| Accessibility (a11y) | Y | - | Y |
-| State Management | Y | - | Y |
-
-## Usage
-
-### Analyze specific files
-
-```
-/reflect --file src/components/UserForm.tsx
-```
-
-### Analyze by glob pattern
-
-```
-/reflect --glob "src/services/**/*.ts"
-```
-
-### Analyze entire project
-
-```
-/reflect --all
-```
-
-### Fix findings
-
-```
-/reflect-fix --session <id>
-/reflect-fix --session <id> --severity critical,high
-/reflect-fix --session <id> --auto
-```
-
-### Manage sessions
-
-```
-/reflect-status
-/reflect-status --session <id>
-/reflect-status --clean
-```
+Analysis dimensions adapt to the project type — backend gets security and data integrity checks, frontend gets UX and accessibility, fullstack gets both.
 
 ## Output
 
-Analysis results are saved to `.reflect/sessions/{sessionId}/`:
-
 ```
 .reflect/sessions/{sessionId}/
-  manifest.json           # Session metadata and progress
-  project-profile.json    # Detected project configuration
-  questions/              # Screening results per file
-  analyses/               # Deep analysis results per question
+  manifest.json           # Session state and progress
+  project-profile.json    # Auto-detected project config
+  questions/              # Generated and screened questions
+  analyses/               # Investigation results per question
   reports/
-    summary.md            # Overall summary with ranked findings
+    summary.md            # Ranked findings across all files
     {file-hash}.md        # Per-file detailed reports
-```
-
-## Structure
-
-```
-reflect/
-  .claude-plugin/
-    plugin.json
-  skills/
-    reflect/              # Main analysis orchestrator
-      SKILL.md
-      steps/              # 9 progressive disclosure steps
-    reflect-fix/          # Fix pipeline
-      SKILL.md
-    reflect-status/       # Session management
-      SKILL.md
-  agents/
-    screener.md           # Question generation & screening (sonnet)
-    file-analyzer.md      # Deep analysis per question (opus)
-  hooks/
-    hooks.json            # Status tracking hook
-    scripts/
-      write-status.sh
-  scripts/
-    reflect-ci.sh         # CI integration script
 ```
 
 ## Configuration
 
-Create `.reflect.json` in your project root to override auto-detection:
+Optional. Create `.reflect.json` in project root to override auto-detection:
 
 ```json
 {
@@ -162,6 +129,31 @@ Create `.reflect.json` in your project root to override auto-detection:
   "aliases": { "@/": "src/" },
   "dimensions": ["SECURITY", "PERFORMANCE", "ERROR_HANDLING"]
 }
+```
+
+## Structure
+
+```
+reflect/
+  .claude-plugin/
+    plugin.json
+  skills/
+    reflect/              # Orchestrator — runs the full pipeline
+      SKILL.md
+      steps/              # 9 progressive disclosure steps
+    reflect-fix/          # Autonomous fix pipeline
+      SKILL.md
+    reflect-status/       # Session management
+      SKILL.md
+  agents/
+    screener.md           # Question generation & screening (sonnet)
+    file-analyzer.md      # Deep investigation per question (opus)
+  hooks/
+    hooks.json
+    scripts/
+      write-status.sh
+  scripts/
+    reflect-ci.sh
 ```
 
 ## License
